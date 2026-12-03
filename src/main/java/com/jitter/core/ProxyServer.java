@@ -1,5 +1,6 @@
 package com.jitter.core;
 
+import com.jitter.toxic.ToxicSet;
 import com.jitter.util.IO;
 import com.jitter.util.Log;
 
@@ -9,6 +10,7 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -20,18 +22,22 @@ public final class ProxyServer {
     private final Endpoint upstream;
     private final ProxySettings settings;
     private final ProxyStats stats = new ProxyStats();
+    private final ToxicSet toxics = new ToxicSet();
+    private final ScheduledExecutorService scheduler;   // shared by all proxies, for timeout/reset timers
     private final Set<Connection> connections = ConcurrentHashMap.newKeySet();
     private final Semaphore permits;
     private final AtomicLong nextConnectionId = new AtomicLong();
     private volatile ServerSocket serverSocket;
     private volatile boolean running;
 
-    public ProxyServer(String name, Endpoint listen, Endpoint upstream, ProxySettings settings) {
+    public ProxyServer(String name, Endpoint listen, Endpoint upstream, ProxySettings settings,
+                       ScheduledExecutorService scheduler) {
         this.name = name;
         this.requestedListen = listen;
         this.upstream = upstream;
         this.settings = settings;
         this.permits = new Semaphore(settings.maxConnections());
+        this.scheduler = scheduler;
     }
 
     public void start() throws IOException {
@@ -123,6 +129,8 @@ public final class ProxyServer {
     public Endpoint upstream() { return upstream; }
     public ProxySettings settings() { return settings; }
     public ProxyStats stats() { return stats; }
+    public ToxicSet toxics() { return toxics; }
+    ScheduledExecutorService scheduler() { return scheduler; }
 
     private static void sleepQuietly(long ms) {
         try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }

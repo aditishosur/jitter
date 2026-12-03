@@ -1,5 +1,6 @@
 package com.jitter.core;
 
+import com.jitter.toxic.ToxicContext;
 import com.jitter.util.IO;
 
 import java.io.IOException;
@@ -19,12 +20,14 @@ public final class Connection {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger finishedDirections = new AtomicInteger();
     private final List<Thread> threads = new CopyOnWriteArrayList<>();
+    private final ToxicContext toxicContext;
 
     Connection(long id, Socket client, Socket upstream, ProxyServer proxy) {
         this.id = id;
         this.client = client;
         this.upstream = upstream;
         this.proxy = proxy;
+        this.toxicContext = new ToxicContext(this, proxy.toxics(), proxy.scheduler());
     }
 
     void start() {
@@ -66,4 +69,5 @@ public final class Connection {
     public boolean isClosed() { return closed.get(); }
     public long id() { return id; }
     public ProxyServer proxy() { return proxy; }
+    public ToxicContext toxicContext() { return toxicContext; }
 }

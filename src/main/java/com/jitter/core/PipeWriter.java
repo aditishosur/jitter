@@ -1,10 +1,16 @@
 package com.jitter.core;
 
+import com.jitter.toxic.Toxic;
+import com.jitter.toxic.ToxicContext;
+import com.jitter.toxic.ToxicStage;
 import com.jitter.util.Log;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 
 final class PipeWriter implements Runnable {
@@ -13,6 +19,10 @@ final class PipeWriter implements Runnable {
     private final Socket to;
     private final BlockingQueue<Chunk> queue;
     private OutputStream out;
+
+    // Owned by this writer thread only, so no locking. Keyed by identity (Toxic has no equals).
+    private final Map<Toxic, ToxicStage> stages = new HashMap<>();
+    private List<Toxic> lastToxics = List.of();
 
     PipeWriter(Connection conn, Direction direction, Socket to, BlockingQueue<Chunk> queue) {
         this.conn = conn;
@@ -47,7 +57,28 @@ final class PipeWriter implements Runnable {
     }
 
     private void forward(Chunk chunk) throws IOException, InterruptedException {
-        writeToSocket(chunk);   // Phase 2 replaces this with the toxic chain
+        List<Toxic> toxics = conn.proxy().toxics().forDirection(direction);   // lock-free snapshot
+        if (toxics != lastToxics) {                    // the set changed since the last chunk
+            stages.keySet().retainAll(toxics);         // forget stages of removed toxics
+            lastToxics = toxics;
+        }
+        runChain(toxics, 0, chunk);
+    }
+
+    private void runChain(List<Toxic> toxics, int index, Chunk chunk) throws IOException, InterruptedException {
+        if (conn.isClosed()) return;
+        if (index == toxics.size()) {
+            writeToSocket(chunk);
+            return;
+        }
+        Toxic toxic = toxics.get(index);
+        ToxicStage stage = stages.get(toxic);
+        if (stage == null) {                           // first chunk since this toxic was added
+            ToxicContext ctx = conn.toxicContext();
+            stage = ctx.roll(toxic.toxicity()) ? toxic.newStage(ctx) : ToxicStage.PASS_THROUGH;
+            stages.put(toxic, stage);
+        }
+        stage.process(chunk, next -> runChain(toxics, index + 1, next));
     }
 
     private void writeToSocket(Chunk chunk) throws IOException {

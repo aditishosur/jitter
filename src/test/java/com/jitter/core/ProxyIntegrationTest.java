@@ -2,7 +2,9 @@ package com.jitter.core;
 
 import com.jitter.support.EchoServer;
 import com.jitter.support.TestClient;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,13 +15,18 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProxyIntegrationTest {
+    private static ScheduledExecutorService scheduler;
     private EchoServer echo;
     private ProxyServer proxy;
+
+    @BeforeAll static void startScheduler() { scheduler = Executors.newSingleThreadScheduledExecutor(); }
+    @AfterAll static void stopScheduler() { scheduler.shutdownNow(); }
 
     @BeforeEach void setUp() throws Exception {
         echo = new EchoServer();
@@ -32,7 +39,7 @@ class ProxyIntegrationTest {
     }
 
     private static ProxyServer newProxy(String name, int upstreamPort, ProxySettings s) throws Exception {
-        ProxyServer p = new ProxyServer(name, new Endpoint("127.0.0.1", 0), new Endpoint("127.0.0.1", upstreamPort), s);
+        ProxyServer p = new ProxyServer(name, new Endpoint("127.0.0.1", 0), new Endpoint("127.0.0.1", upstreamPort), s, scheduler);
         p.start();
         return p;
     }
