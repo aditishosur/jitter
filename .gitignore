@@ -4,3 +4,11 @@ target/
 .vscode/
 .DS_Store
 *.log
+
+# local-only files
+PROMPT.md
+docs/GUIDE.md
+docs/learning-notes.md
+docs/explainer.html
+tools/
+__pycache__/
